@@ -141,6 +141,15 @@ class WriterLockTests(FlowTestCase):
             res = self.cli("status", "--db", str(self.db))
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("slow", res.stdout)
+
+            # CONTRACT §13: `--version` is part of the packaging surface and is
+            # read-only, so it must never take the writer lock. Nothing pinned
+            # that: a `_version()` that grew db access, or parsing `--version`
+            # after the lock, would hang here instead of printing.
+            versioned = self.cli("--version")
+            self.assertEqual(versioned.returncode, 0, versioned.stderr)
+            self.assertRegex(versioned.stdout.strip(), r"^aether \d+\.\d+\.\d+")
+            self.assertIsNone(first.poll(), "the writer lock was not held during --version")
         finally:
             first.communicate(timeout=60)
 
