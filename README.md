@@ -154,7 +154,8 @@ process-tree kill on timeout, resume without re-running completed tasks across
 four consecutive runs, flow change semantics, forced re-run, SIGKILL recovery,
 `status` output, `logs` tail of the last attempt, `runs` history, `--json`,
 concurrent wall-clock, dependency gating and Ctrl-C under `--jobs`, and the
-writer lock (second run refused, release after success/failure/SIGKILL).
+writer lock (second run refused, release after success/failure/SIGKILL,
+`--version` read-only under the lock).
 
 ## Roadmap
 
