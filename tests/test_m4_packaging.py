@@ -5,12 +5,13 @@ The metadata tests are hermetic. The install test really builds and installs the
 project into a throwaway venv (needs a network or a warm pip cache to fetch the
 build backend); it skips, with the reason, only when that backend is unreachable.
 """
-import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 import unittest
@@ -90,20 +91,48 @@ class PackagingMetadataTest(unittest.TestCase):
 class SdistContentsTest(unittest.TestCase):
     """M4 ships an sdist, and it carries `tests/`, so that suite must be runnable.
 
-    It was not: setuptools' defaults shipped the tests but not the files they
-    read, so `python3 -m unittest discover -s tests` inside the unpacked
-    tarball failed on `CONTRACT.md`, the example flow and `ci.yml` — a v1.0
-    release artifact that cannot verify itself. Pin the manifest instead.
+    This used to grep MANIFEST.in, which proves what we *asked* for, not what
+    setuptools *built*: setuptools merges MANIFEST.in with its own defaults and
+    any `[tool.setuptools]` packaging, so the tarball can lose the suite's
+    fixtures (CONTRACT.md, the example flow, ci.yml) while the grep stays green.
+    Build the real artifact from a clean copy and pin its contents instead.
     """
 
-    def test_manifest_ships_every_file_the_suite_reads(self):
-        rules = [line for line in (ROOT / "MANIFEST.in").read_text().splitlines()
-                 if line.strip() and not line.startswith("#") and line.split()[0] == "include"]
-        patterns = [pattern for rule in rules for pattern in rule.split()[1:]]
-        needed = ["CONTRACT.md", "examples/flow.json", ".github/workflows/ci.yml"]
-        missing = [path for path in needed
-                   if not any(fnmatch.fnmatch(path, pattern) for pattern in patterns)]
-        self.assertEqual(missing, [], f"MANIFEST.in never ships {missing}")
+    def test_built_sdist_carries_the_suite_and_its_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns(
+                ".git", "build", "dist", "*.egg-info", "__pycache__", "*.pyc"))
+            env_dir = Path(tmp) / "venv"
+            venv.EnvBuilder(with_pip=True).create(env_dir)
+            scripts = env_dir / ("Scripts" if sys.platform == "win32" else "bin")
+            fetched = subprocess.run(
+                [str(scripts / "pip"), "install", "--quiet", "setuptools>=77"],
+                capture_output=True, text=True, timeout=900,
+            )
+            if fetched.returncode != 0:
+                detail = fetched.stdout + fetched.stderr
+                if any(marker in detail for marker in OFFLINE_MARKERS):
+                    self.skipTest(f"build backend unreachable (offline): {detail.strip()[-300:]}")
+                self.fail(f"pip install setuptools failed (rc={fetched.returncode}):\n{detail}")
+
+            out = Path(tmp) / "dist"
+            built = subprocess.run(
+                [str(scripts / "python"), "-c",
+                 "import sys, setuptools.build_meta as b; b.build_sdist(sys.argv[1])", str(out)],
+                cwd=src, capture_output=True, text=True, timeout=300,
+            )
+            self.assertEqual(built.returncode, 0, f"sdist build failed:\n{built.stderr[-2000:]}")
+            tarballs = list(out.glob("*.tar.gz"))
+            self.assertEqual(len(tarballs), 1, f"expected one sdist, built {tarballs}")
+
+            with tarfile.open(tarballs[0]) as tar:
+                shipped = {name.split("/", 1)[1] for name in tar.getnames() if "/" in name}
+            needed = {"CONTRACT.md", "LICENSE", "README.md", "pyproject.toml",
+                      "examples/flow.json", ".github/workflows/ci.yml",
+                      *(f"tests/{test.name}" for test in (ROOT / "tests").glob("test_*.py"))}
+            missing = sorted(needed - shipped)
+            self.assertEqual(missing, [], f"the built sdist never ships {missing}")
 
 
 class ContractDocsTest(unittest.TestCase):
