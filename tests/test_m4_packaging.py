@@ -7,10 +7,12 @@ build backend); it skips, with the reason, only when that backend is unreachable
 """
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 import venv
 from pathlib import Path
@@ -241,6 +243,58 @@ class CleanVenvInstallTest(unittest.TestCase):
                              f"installed aether run on an invalid flow rc={refused.returncode}: {refused.stderr}")
             self.assertIn("depends on itself", refused.stderr)
             self.assertFalse(refused_db.exists(), "an invalid flow must not create a db")
+
+
+class ReleaseTagGuardTest(unittest.TestCase):
+    """M4: "the tag exists" is only meaningful if the tag names the version the
+    tree ships. CI must enforce that, so this executes the shipped guard instead
+    of grepping for it: `v1.1.0` on a 1.0.0 tree has to fail."""
+
+    STEP = "release tag names the declared version"
+
+    def _guard(self):
+        lines = (ROOT / ".github" / "workflows" / "ci.yml").read_text().splitlines()
+        start = next((i for i, line in enumerate(lines) if self.STEP in line), None)
+        self.assertIsNotNone(start, f"ci.yml has no '{self.STEP}' step")
+        assert start is not None
+        self.assertIn("refs/tags/v", "\n".join(lines[start:start + 4]),
+                      "the guard must run only on a v* tag push")
+        run = next((j for j in range(start, len(lines))
+                    if re.match(r"\s*run:\s*\|\s*$", lines[j])), None)
+        self.assertIsNotNone(run, "the guard step has no `run: |` block")
+        assert run is not None
+        indent = len(lines[run]) - len(lines[run].lstrip())
+        body = []
+        for line in lines[run + 1:]:
+            if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                break
+            body.append(line)
+        return textwrap.dedent("\n".join(body))
+
+    def _run_guard(self, tag):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "guard.sh"
+            script.write_text("#!/usr/bin/env bash\n" + self._guard())
+            return subprocess.run(
+                ["bash", str(script)], cwd=ROOT, capture_output=True, text=True,
+                timeout=120, env=dict(os.environ, GITHUB_REF_NAME=tag),
+            )
+
+    def _declared(self):
+        found = re.search(r'^version = "([^"]+)"$', PYPROJECT.read_text(), re.M)
+        self.assertIsNotNone(found, "pyproject.toml declares no version")
+        assert found is not None
+        return found.group(1)
+
+    def test_matching_tag_passes(self):
+        done = self._run_guard("v" + self._declared())
+        self.assertEqual(done.returncode, 0, f"guard rejected its own version: {done.stderr}")
+
+    def test_mismatched_tag_fails_closed(self):
+        done = self._run_guard("v" + self._declared() + ".1")
+        self.assertEqual(done.returncode, 1,
+                         f"a mismatched tag passed the guard: rc={done.returncode} {done.stdout}")
+        self.assertIn("does not match", done.stderr)
 
 
 if __name__ == "__main__":

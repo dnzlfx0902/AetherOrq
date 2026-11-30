@@ -21,3 +21,20 @@ jobs:
       - run: python3 -m pip install .
       - run: aether --version
       - run: python3 -m unittest discover -s tests -v
+      # M4 accepts a release only when "the tag exists" — so the tag's name must be
+      # the version the tree ships. Without this, `v1.1.0` on a 1.0.0 tree is green.
+      - name: release tag names the declared version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME#v}"
+          declared="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
+          if [ -z "$declared" ]; then
+            echo "pyproject.toml declares no version" >&2
+            exit 1
+          fi
+          if [ "$tag" != "$declared" ]; then
+            echo "tag v$tag does not match pyproject version $declared" >&2
+            exit 1
+          fi
