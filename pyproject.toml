@@ -9,7 +9,25 @@ description = "Persistent local task-flow engine: a JSON DAG of local commands, 
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+authors = [{ name = "Christian Denzel Guzman Ramirez", email = "107140434+dnzlfx0902@users.noreply.github.com" }]
+keywords = ["task-runner", "dag", "sqlite", "resume", "automation"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Systems Administration",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/dnzlfx0902/AetherOrq"
+Repository = "https://github.com/dnzlfx0902/AetherOrq"
+Issues = "https://github.com/dnzlfx0902/AetherOrq/issues"
+
 
 [project.scripts]
 aether = "aether:main"

@@ -260,7 +260,10 @@ minor from that floor upwards.
 
 - `pip install .` installs the distribution `aetherorq` into the target
   environment and places an `aether` console script on its `PATH`. Installation
-  writes nothing else: no database, no `<db>.lock`, no user config.
+  writes nothing else: no database, no `<db>.lock`, no user config. The built
+  artifacts carry the distribution metadata this document relies on: name,
+  version, license expression, the supported Python floor, the project URLs and
+  the `LICENSE` file itself.
 - `aether --version` prints `aether <version>` and exits `0`. The number comes
   from the installed distribution metadata; from an uninstalled checkout the
   fallback reads `[project] version` in `pyproject.toml`, so the CLI cannot
