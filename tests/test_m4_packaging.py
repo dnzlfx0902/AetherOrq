@@ -5,6 +5,7 @@ The metadata tests are hermetic. The install test really builds and installs the
 project into a throwaway venv (needs a network or a warm pip cache to fetch the
 build backend); it skips, with the reason, only when that backend is unreachable.
 """
+import email
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import tempfile
 import textwrap
 import unittest
 import venv
+import zipfile
 from pathlib import Path
 
 try:  # tomllib is 3.11+; the runtime floor stays 3.10
@@ -28,6 +30,46 @@ PYPROJECT = ROOT / "pyproject.toml"
 AETHER = ROOT / "aether.py"
 CONTRACT = ROOT / "CONTRACT.md"
 OFFLINE_MARKERS = ("Network", "Temporary failure", "Connection", "ProxyError", "Could not find a version")
+
+
+def build_artifact(fmt, dest):
+    """Build a real `sdist`/`wheel` from a clean copy of the tree into `dest`.
+
+    Raises SkipTest when the build backend cannot be fetched (offline).
+    """
+    if fmt not in ("sdist", "wheel"):
+        raise ValueError(fmt)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "src"
+        shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns(
+            ".git", "build", "dist", "*.egg-info", "__pycache__", "*.pyc"))
+        env_dir = Path(tmp) / "venv"
+        venv.EnvBuilder(with_pip=True).create(env_dir)
+        scripts = env_dir / ("Scripts" if sys.platform == "win32" else "bin")
+        fetched = subprocess.run(
+            [str(scripts / "pip"), "install", "--quiet", "setuptools>=77"],
+            capture_output=True, text=True, timeout=900,
+        )
+        if fetched.returncode != 0:
+            detail = fetched.stdout + fetched.stderr
+            if any(marker in detail for marker in OFFLINE_MARKERS):
+                raise unittest.SkipTest(f"build backend unreachable (offline): {detail.strip()[-300:]}")
+            raise AssertionError(f"pip install setuptools failed (rc={fetched.returncode}):\n{detail}")
+        built = subprocess.run(
+            [str(scripts / "python"), "-c",
+             "import sys, setuptools.build_meta as b; "
+             "print(b.build_sdist(sys.argv[1]) if sys.argv[2] == 'sdist' else b.build_wheel(sys.argv[1]))",
+             str(dest), fmt],
+            cwd=src, capture_output=True, text=True, timeout=300,
+        )
+        if built.returncode != 0:
+            raise AssertionError(f"{fmt} build failed:\n{built.stderr[-2000:]}")
+    pattern = "*.tar.gz" if fmt == "sdist" else "*.whl"
+    artifacts = list(Path(dest).glob(pattern))
+    if len(artifacts) != 1:
+        raise AssertionError(f"expected one {fmt}, built {artifacts}")
+    return artifacts[0]
+
 
 
 @unittest.skipIf(tomllib is None, "tomllib needs Python 3.11+")
@@ -100,39 +142,50 @@ class SdistContentsTest(unittest.TestCase):
 
     def test_built_sdist_carries_the_suite_and_its_fixtures(self):
         with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "src"
-            shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns(
-                ".git", "build", "dist", "*.egg-info", "__pycache__", "*.pyc"))
-            env_dir = Path(tmp) / "venv"
-            venv.EnvBuilder(with_pip=True).create(env_dir)
-            scripts = env_dir / ("Scripts" if sys.platform == "win32" else "bin")
-            fetched = subprocess.run(
-                [str(scripts / "pip"), "install", "--quiet", "setuptools>=77"],
-                capture_output=True, text=True, timeout=900,
-            )
-            if fetched.returncode != 0:
-                detail = fetched.stdout + fetched.stderr
-                if any(marker in detail for marker in OFFLINE_MARKERS):
-                    self.skipTest(f"build backend unreachable (offline): {detail.strip()[-300:]}")
-                self.fail(f"pip install setuptools failed (rc={fetched.returncode}):\n{detail}")
-
-            out = Path(tmp) / "dist"
-            built = subprocess.run(
-                [str(scripts / "python"), "-c",
-                 "import sys, setuptools.build_meta as b; b.build_sdist(sys.argv[1])", str(out)],
-                cwd=src, capture_output=True, text=True, timeout=300,
-            )
-            self.assertEqual(built.returncode, 0, f"sdist build failed:\n{built.stderr[-2000:]}")
-            tarballs = list(out.glob("*.tar.gz"))
-            self.assertEqual(len(tarballs), 1, f"expected one sdist, built {tarballs}")
-
-            with tarfile.open(tarballs[0]) as tar:
+            tarball = build_artifact("sdist", Path(tmp))
+            with tarfile.open(tarball) as tar:
                 shipped = {name.split("/", 1)[1] for name in tar.getnames() if "/" in name}
             needed = {"CONTRACT.md", "LICENSE", "README.md", "pyproject.toml",
                       "examples/flow.json", ".github/workflows/ci.yml",
                       *(f"tests/{test.name}" for test in (ROOT / "tests").glob("test_*.py"))}
             missing = sorted(needed - shipped)
             self.assertEqual(missing, [], f"the built sdist never ships {missing}")
+
+
+class WheelMetadataTest(unittest.TestCase):
+    """M4 ships a v1.0 distribution, so the metadata a user (and PyPI) sees must be
+    in the built wheel, not just in `pyproject.toml`: URLs, classifiers and author
+    are only a claim until the artifact carries them, and the wheel — the thing
+    `pip install` actually unpacks — was never inspected (only the sdist was)."""
+
+    def test_built_wheel_metadata_matches_pyproject(self):
+        if tomllib is None:
+            self.skipTest("tomllib needs Python 3.11+")
+        project = tomllib.loads(PYPROJECT.read_text())["project"]
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = build_artifact("wheel", Path(tmp))
+            with zipfile.ZipFile(wheel) as archive:
+                name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
+                metadata = email.message_from_string(archive.read(name).decode())
+                shipped = set(archive.namelist())
+
+        self.assertEqual(metadata["Name"], project["name"])
+        self.assertEqual(metadata["Version"], project["version"])
+        self.assertEqual(metadata["License-Expression"], project["license"])
+        self.assertEqual(metadata["Requires-Python"], project["requires-python"])
+
+        declared_urls = {f"{label}, {url}" for label, url in project["urls"].items()}
+        self.assertEqual(set(metadata.get_all("Project-URL") or []), declared_urls,
+                         "the wheel drops the project URLs pyproject declares")
+        self.assertTrue(set(project["classifiers"]) <= set(metadata.get_all("Classifier") or []),
+                        "the wheel drops classifiers pyproject declares")
+        self.assertIn(project["authors"][0]["email"], metadata.get("Author-email", ""))
+
+        # A wheel must be self-contained: the module and its license, nothing that
+        # only exists in the checkout.
+        self.assertIn("aether.py", shipped)
+        self.assertTrue(any(path.endswith("/licenses/LICENSE") for path in shipped),
+                        f"the wheel ships no LICENSE: {sorted(shipped)}")
 
 
 class ContractDocsTest(unittest.TestCase):
