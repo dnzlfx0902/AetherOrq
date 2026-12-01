@@ -152,6 +152,44 @@ class SdistContentsTest(unittest.TestCase):
             self.assertEqual(missing, [], f"the built sdist never ships {missing}")
 
 
+class SdistInstallTest(unittest.TestCase):
+    """A release publishes the *sdist*, yet nothing ever installed one: the clean-venv
+    test installs the checkout, so a tarball missing `aether.py`, with malformed
+    metadata or an unresolvable build backend would ship green and be unusable."""
+
+    def test_pip_install_built_sdist_then_aether_runs(self):
+        declared = re.search(r'^version = "([^"]+)"', PYPROJECT.read_text(), re.M)
+        if declared is None:
+            self.fail("pyproject.toml declares no version")
+        with tempfile.TemporaryDirectory() as tmp:
+            tarball = build_artifact("sdist", Path(tmp))
+            env_dir = Path(tmp) / "venv"
+            venv.EnvBuilder(with_pip=True).create(env_dir)
+            scripts = env_dir / ("Scripts" if sys.platform == "win32" else "bin")
+            install = subprocess.run(
+                [str(scripts / "pip"), "install", "--quiet", str(tarball)],
+                capture_output=True, text=True, timeout=900,
+            )
+            if install.returncode != 0:
+                detail = install.stdout + install.stderr
+                if any(marker in detail for marker in OFFLINE_MARKERS):
+                    self.skipTest(f"build backend unreachable (offline): {detail.strip()[-300:]}")
+                self.fail(f"pip install of the built sdist failed (rc={install.returncode}):\n{detail}")
+
+            # A cwd outside the checkout: the installed sdist must stand alone.
+            elsewhere = Path(tmp) / "elsewhere"
+            elsewhere.mkdir()
+            aether = str(scripts / "aether")
+            version = subprocess.run([aether, "--version"], cwd=elsewhere, capture_output=True, text=True, timeout=120)
+            self.assertEqual(version.returncode, 0, f"aether --version rc={version.returncode}: {version.stderr}")
+            self.assertEqual(version.stdout.strip(), f"aether {declared.group(1)}")
+            validate = subprocess.run(
+                [aether, "validate", str(ROOT / "examples" / "flow.json")],
+                cwd=elsewhere, capture_output=True, text=True, timeout=120,
+            )
+            self.assertEqual(validate.returncode, 0, f"aether validate rc={validate.returncode}: {validate.stderr}")
+
+
 class WheelMetadataTest(unittest.TestCase):
     """M4 ships a v1.0 distribution, so the metadata a user (and PyPI) sees must be
     in the built wheel, not just in `pyproject.toml`: URLs, classifiers and author
