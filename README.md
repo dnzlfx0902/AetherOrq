@@ -7,12 +7,14 @@ task as an explicit `argv` list (never through a shell), and records every
 attempt in SQLite. If a run is interrupted, re-running the same command resumes:
 tasks that already succeeded with the same command are not executed again.
 
-This is the first increment: the kernel, not the product. No UI, no AI, no
-agent framework yet.
+Version 1.0.0 (tag `v1.0.0`) is the released product: the kernel plus operator
+visibility, bounded parallelism and per-task execution context. No UI, no AI, no
+agent framework.
 
 ## Requirements
 
-Python 3.10+ (stdlib only; developed and tested on 3.14). No runtime dependencies.
+Python 3.10+ (stdlib only; developed and tested on 3.14). Supported and CI-tested
+on Python 3.10–3.14. No runtime dependencies.
 
 ## Install
 
@@ -23,7 +25,9 @@ aether --help
 aether --version
 ```
 
-That installs the `aether` console script. `aether --version` reports the
+That installs the `aether` console script from the `aetherorq` distribution. In a
+clean venv `pip install .` yields a working `aether` (`--version` prints
+`aether 1.0.0`). `aether --version` reports the
 installed distribution's version; from a checkout `python3 aether.py --version`
 reads the number `pyproject.toml` declares instead. From a checkout you can also
 run `python3 aether.py --help` with no install step.
@@ -160,9 +164,10 @@ writer lock (second run refused, release after success/failure/SIGKILL,
 ## Roadmap
 
 Short, milestone-based, each with verifiable acceptance. Details in
-[ROADMAP.md](ROADMAP.md). M0 is the first release; work then continues in the agreed
-cycle until the whole agreed scope is closed — the pause belongs at the end of
-that scope, not after M0.
+[ROADMAP.md](ROADMAP.md). M0–M4 are delivered; v1.0.0 is the release that closes
+the agreed scope (kernel, operator visibility, bounded parallelism, per-task
+execution context, packaging). Nothing outside that scope is committed without an
+explicit decision at this point.
 
 ## License
 

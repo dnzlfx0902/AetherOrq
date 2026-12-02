@@ -95,6 +95,12 @@ covered by `tests/test_m3_context.py` (6 tests) and the full suite stays green,
 supported Python versions, tagged `v1.0.0`, published docs reflecting the final
 contract.
 
+Delivered: version 1.0.0 in `pyproject.toml` with the `aether = aether:main`
+console script, a stdlib-only wheel and sdist that carry LICENSE, README,
+CONTRACT, the example flow and the test suite; CI matrix on 3.10, 3.11, 3.12,
+3.13 and 3.14; tag `v1.0.0`; README and CONTRACT.md describing the shipped
+surface.
+
 Acceptance: `pip install .` in a clean venv yields a working `aether` command;
 CI green on every supported version; the tag exists and its commit passes the
 same suite; CONTRACT.md updated for every behaviour added in M1–M3.
