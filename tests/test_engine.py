@@ -367,5 +367,19 @@ class ResumeTests(FlowTestCase):
         self.assertIn("succeeded", res.stdout)
 
 
+class DeterministicOrderTests(FlowTestCase):
+    """CONTRACT §4/§11: ready tasks are taken in lexicographic id order."""
+
+    def test_ready_tasks_run_in_lexicographic_id_order(self):
+        declared = ["c", "a", "d", "b"]
+        flow = self.write_flow([{"id": tid, "argv": py("pass")} for tid in declared])
+        self.assertEqual(self.run_flow(flow).returncode, 0)
+        self.assertEqual(
+            [tid for tid, *_ in self.rows()],
+            sorted(declared),
+            "declaration order must not decide the schedule",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

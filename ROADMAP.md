@@ -17,7 +17,8 @@ contract.
 
 Acceptance (all runnable, all already passing):
 
-- `python3 -m unittest discover -s tests -v` → 15 tests, `OK`.
+- `python3 -m unittest discover -s tests -v` → `OK` (M0's 17 engine tests in
+  `tests/test_engine.py`).
 - A flow with a cycle exits `2`, prints the cycle, executes nothing, creates no db.
 - A failing task leaves `failed`; its descendants are `blocked`; independent
   branches still run; exit code `1`.
@@ -41,7 +42,8 @@ semantics: M0's resume contract and schema are unchanged.
 
 Acceptance (all runnable, all already passing):
 
-- `python3 -m unittest discover -s tests -v` → 24 tests (M0's 15 unchanged), `OK`.
+- `python3 -m unittest discover -s tests -v` → `OK` (M1 adds 15 visibility tests
+  in `tests/test_m1_visibility.py`; the suite is cumulative).
 - `aether logs --db DB --task ID` prints the tail of the last stored attempt for a
   task with several attempts, and no older attempt's output; for output over the
   64 KiB cap it still prints the real last lines and says `capture truncated`.

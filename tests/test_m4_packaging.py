@@ -113,6 +113,19 @@ class PackagingMetadataTest(unittest.TestCase):
         suite = unittest.TestLoader().discover(str(ROOT / "tests"))
         self.assertEqual(int(match.group(1)), suite.countTestCases())
 
+    def test_roadmap_test_counts_match_the_suite(self):
+        """ROADMAP's per-milestone counts are hand-written; keep them honest."""
+        roadmap = (ROOT / "ROADMAP.md").read_text()
+        stated = {
+            "test_engine.py": re.search(r"M0's (\d+) engine tests", roadmap),
+            "test_m1_visibility.py": re.search(r"adds (\d+) visibility tests", roadmap),
+        }
+        for name, match in stated.items():
+            self.assertIsNotNone(match, f"ROADMAP no longer states the count for {name}")
+            assert match is not None
+            actual = len(re.findall(r"^\s+def test_", (ROOT / "tests" / name).read_text(), re.M))
+            self.assertEqual(int(match.group(1)), actual, f"ROADMAP misstates {name}")
+
     def test_ci_matrix_runs_every_supported_python(self):
         """M4 acceptance: CI green on *every* supported version.
 
