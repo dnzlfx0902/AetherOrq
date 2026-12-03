@@ -6,12 +6,14 @@ Run: python3 -m unittest discover -s tests -v
 """
 import json
 import sqlite3
+import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_engine import FlowTestCase, py  # noqa: E402
+from test_engine import AETHER, FlowTestCase, py  # noqa: E402
 
 
 class OperatorVisibilityTests(FlowTestCase):
@@ -87,7 +89,7 @@ class OperatorVisibilityTests(FlowTestCase):
         flow = self.write_flow([{"id": "a", "argv": py("pass")}])
         self.assertEqual(self.run_flow(flow).returncode, 0)
 
-        res = self.runs("--json")
+        res = self.cli("runs", "--db", str(self.db), "--json")
         self.assertEqual(res.returncode, 0, res.stderr)
         data = json.loads(res.stdout)
         self.assertEqual(len(data["runs"]), 1)
@@ -252,6 +254,38 @@ class RunRefusesAForeignDbTests(FlowTestCase):
         empty.write_bytes(b"")
         res = self.cli("run", str(flow), "--db", str(empty))
         self.assertEqual(res.returncode, 0, f"empty db rc={res.returncode}: {res.stderr}")
+
+
+class RunDurationTests(FlowTestCase):
+    """CONTRACT §7: a run still in flight has no duration."""
+
+    def test_in_flight_run_has_no_duration(self):
+        started = self.dir / "started"
+        code = f"import time; open({str(started)!r},'w').close(); time.sleep(3)"
+        flow = self.write_flow([{"id": "job", "argv": py(code)}])
+        proc = subprocess.Popen(
+            [sys.executable, str(AETHER), "run", str(flow), "--db", str(self.db)],
+            cwd=self.dir,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 20
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(started.exists(), "the task never started")
+
+            res = self.cli("runs", "--db", str(self.db), "--json")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            run = json.loads(res.stdout)["runs"][0]
+            self.assertEqual(run["status"], "running")
+            self.assertIsNone(run["duration_seconds"], "an in-flight run has no duration")
+        finally:
+            proc.communicate(timeout=60)
+
+        res = self.cli("runs", "--db", str(self.db), "--json")
+        self.assertIsInstance(json.loads(res.stdout)["runs"][0]["duration_seconds"], float)
 
 
 if __name__ == "__main__":
