@@ -101,7 +101,9 @@ Delivered: version 1.0.0 in `pyproject.toml` with the `aether = aether:main`
 console script, a stdlib-only wheel and sdist that carry LICENSE, README,
 CONTRACT, the example flow and the test suite; CI matrix on 3.10, 3.11, 3.12,
 3.13 and 3.14; tag `v1.0.0`; README and CONTRACT.md describing the shipped
-surface.
+surface. The tag is not published as a GitHub Release: `gh api
+repos/dnzlfx0902/AetherOrq/releases --jq length` returns `0`, and publishing one
+is a pending decision of the repository owner.
 
 Acceptance: `pip install .` in a clean venv yields a working `aether` command;
 CI green on every supported version; the tag exists and its commit passes the
