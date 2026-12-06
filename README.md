@@ -7,9 +7,11 @@ task as an explicit `argv` list (never through a shell), and records every
 attempt in SQLite. If a run is interrupted, re-running the same command resumes:
 tasks that already succeeded with the same command are not executed again.
 
-Version 1.0.0 (tag `v1.0.0`) is the released product: the kernel plus operator
-visibility, bounded parallelism and per-task execution context. No UI, no AI, no
-agent framework.
+Version 1.0.0 (tag `v1.0.0`, declared in `pyproject.toml`, merged into `develop`)
+is the closed product scope: the kernel plus operator visibility, bounded
+parallelism and per-task execution context. No UI, no AI, no agent framework. No
+GitHub Release has been published for this tag; publishing one is a pending
+decision of the repository owner.
 
 ## Requirements
 
@@ -164,7 +166,7 @@ writer lock (second run refused, release after success/failure/SIGKILL,
 ## Roadmap
 
 Short, milestone-based, each with verifiable acceptance. Details in
-[ROADMAP.md](ROADMAP.md). M0–M4 are delivered; v1.0.0 is the release that closes
+[ROADMAP.md](ROADMAP.md). M0–M4 are delivered; v1.0.0 closes
 the agreed scope (kernel, operator visibility, bounded parallelism, per-task
 execution context, packaging). Nothing outside that scope is committed without an
 explicit decision at this point.
