@@ -143,6 +143,22 @@ class PackagingMetadataTest(unittest.TestCase):
         self.assertEqual(versions, expected, f"ci.yml matrix {versions} must be a contiguous run from the floor {floor}")
 
 
+class PosixOnlyClassificationTest(unittest.TestCase):
+    """Plain text on purpose: no tomllib, so it also runs on the 3.10 floor.
+
+    The wheel advertised `Operating System :: OS Independent` while `run` needs
+    `fcntl.flock` for the writer lock: a Windows user installed it, `--help`
+    worked, `run` died. Metadata, code and README must keep agreeing.
+    """
+
+    def test_published_os_claim_matches_the_posix_only_engine(self):
+        pyproject = PYPROJECT.read_text()
+        self.assertNotIn("Operating System :: OS Independent", pyproject)
+        self.assertIn("Operating System :: POSIX", pyproject)
+        self.assertIn("import fcntl", AETHER.read_text())
+        self.assertIn("POSIX", (ROOT / "README.md").read_text())
+
+
 class SdistContentsTest(unittest.TestCase):
     """M4 ships an sdist, and it carries `tests/`, so that suite must be runnable.
 
