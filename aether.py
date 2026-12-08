@@ -894,6 +894,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "validate":
         print(f"ok: {flow['name']} ({len(flow['tasks'])} tasks)")
         return 0
+    unknown = sorted(set(args.force_task) - {t["id"] for t in flow["tasks"]})
+    if unknown:
+        print(f"--force-task names no task in this flow: {', '.join(unknown)}", file=sys.stderr)
+        return 2
     db_path = args.db or str(Path(args.flow).with_suffix(".db"))
     motivo = _foreign_db_reason(db_path)
     if motivo:

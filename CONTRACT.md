@@ -216,6 +216,9 @@ Only scheduling changes; every rule above still holds:
 - Output lines of concurrent tasks interleave; `logs`, `runs` and `status` read
   the same rows as before.
 - `--jobs` below `1` is a usage error: exit `2`, nothing executed, no db created.
+- A `--force-task` id that names no task in the flow is a usage error too: exit
+  `2`, the unknown ids printed to stderr, nothing executed, no db and no
+  `<db>.lock` created.
 - Single writer (§8.2): `run` holds an exclusive `flock` on `<db>.lock` for the
   whole run. A second `run` on the same db exits `2` with
   "another `aether run` is already writing …" and records nothing — no run row,

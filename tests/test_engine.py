@@ -115,6 +115,17 @@ class ValidationTests(FlowTestCase):
                 self.assertNotIn("Traceback", res.stderr)
                 self.assertFalse(self.db.exists(), "no state must be written for an invalid flow")
 
+    def test_unknown_force_task_is_a_usage_error(self):
+        marker = self.dir / "executed"
+        flow = self.write_flow([{"id": "a", "argv": py(f"open({str(marker)!r},'w').close()")}])
+        res = self.cli("run", str(flow), "--db", str(self.db), "--force-task", "ghost")
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("ghost", res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertFalse(self.db.exists())
+        self.assertFalse(Path(str(self.db) + ".lock").exists())
+        self.assertFalse(marker.exists())
+
     def test_validate_subcommand_writes_nothing(self):
         flow = self.write_flow([{"id": "a", "argv": py("pass")}])
         res = self.cli("validate", str(flow))
