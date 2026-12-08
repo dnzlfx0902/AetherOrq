@@ -17,7 +17,7 @@ contract.
 
 Acceptance (all runnable, all already passing):
 
-- `python3 -m unittest discover -s tests -v` → `OK` (M0's 17 engine tests in
+- `python3 -m unittest discover -s tests -v` → `OK` (M0's 18 engine tests in
   `tests/test_engine.py`).
 - A flow with a cycle exits `2`, prints the cycle, executes nothing, creates no db.
 - A failing task leaves `failed`; its descendants are `blocked`; independent

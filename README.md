@@ -93,7 +93,8 @@ status, task/failure counts and duration.
 
 `run` exit codes: `0` every task succeeded (or was already done), `1` at least
 one task failed/blocked, `2` invalid flow, unreadable file, a `--db` that is not
-an AetherOrq database, or another `aether run` already writing that db, `130`
+an AetherOrq database, a `--force-task` id absent from the flow, or another
+`aether run` already writing that db, `130`
 interrupted by Ctrl-C.
 
 Each run prints one line per task:
@@ -157,7 +158,7 @@ secrets in flow files or in commands — they are stored in the SQLite database
 python3 -m unittest discover -s tests -v
 ```
 
-75 end-to-end tests (17 for the engine, 15 for M1 visibility, 10 for `--jobs`, 6 for
+76 end-to-end tests (18 for the engine, 15 for M1 visibility, 10 for `--jobs`, 6 for
 the writer lock, 6 for per-task `cwd`/`env`, 19 for packaging, 2 for `status`). They drive the real CLI in subprocesses
 and inspect the real database: cycle rejected before execution, unknown/duplicate
 ids, shell string rejected, dependency order, failure propagation, bounded retries,
